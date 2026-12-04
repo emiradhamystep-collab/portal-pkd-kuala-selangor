@@ -1,0 +1,15 @@
+{
+  "name": "portal-pkd-kuala-selangor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:create": "wrangler d1 create pkd-permohonan",
+    "db:migrate": "wrangler d1 execute pkd-permohonan --remote --file=./schema.sql"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

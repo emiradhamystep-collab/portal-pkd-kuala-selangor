@@ -1,0 +1,18 @@
+name = "portal-pkd-kuala-selangor"
+main = "src/index.js"
+compatibility_date = "2026-12-04"
+
+[assets]
+directory = "."
+binding = "ASSETS"
+run_worker_first = ["/api/permohonan/*", "/api/permohonan"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pkd-permohonan"
+database_id = "GANTI_DENGAN_DATABASE_ID_D1"
+
+[vars]
+ACCESS_TEAM_DOMAIN = "NAMA-TEAM.cloudflareaccess.com"
+ACCESS_AUD = "GANTI_DENGAN_AUDIENCE_TAG"
+ADMIN_EMAIL = "EMEL_ADMIN_RASMI"
