@@ -163,7 +163,6 @@ el("Excel").onclick=()=>{if(!records.length)return toast("Tiada rekod untuk diek
 el("Pdf").onclick=()=>{if(!records.length)return toast("Tiada rekod untuk dieksport.");if(!window.jspdf)return toast("Pustaka PDF tidak dapat dimuatkan.");const d=new jspdf.jsPDF({orientation:"landscape"});d.setFontSize(15);d.text("Laporan Permohonan Pentadbiran",14,15);d.autoTable({startY:23,head:[["No. Rujukan","Nama Pemohon","Jenis","Tarikh Permohonan","Tarikh Kemas Kini","Tarikh Keputusan","Status"]],body:records.map(r=>[r.reference_no,r.applicant_name,r.application_type,fmt(r.received_date),fmt(r.updated_date),fmt(r.decision_date),r.status]),styles:{fontSize:8}});d.save("Laporan_Permohonan_Pentadbiran.pdf")};
 load();
 })();
-<script>
 /* Modul tempahan bilik: API /api/bilik-tempahan dan binding D1 DB */
 (()=>{
 const $b=id=>document.getElementById(id);let bkRecords=[];let bkAdmin=false;
@@ -184,7 +183,6 @@ $b("bkDecisionForm").onsubmit=async e=>{e.preventDefault();try{await bkApi("/"+e
 $b("bkExcel").onclick=()=>{if(!bkRecords.length)return alert("Tiada rekod untuk dieksport.");if(!window.XLSX)return alert("Pustaka Excel tidak tersedia.");const ws=XLSX.utils.json_to_sheet(bkRecords.map(r=>({"Nama Pemohon":r.applicant_name,"Bilik":r.room,"Kegunaan":r.purpose,"Tarikh":r.booking_date,"Masa Mula":r.start_time,"Masa Tamat":r.end_time,"Peserta":r.attendees,"PIC":r.pic,"Pelulus":r.approver,"Status":r.status,"Catatan":r.notes||""})));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Tempahan Bilik");XLSX.writeFile(wb,"Tempahan_Bilik_PKD.xlsx")};
 bkReset();bkLoad();
 })();
-</script>
 </script>
 </body>
 </html>
