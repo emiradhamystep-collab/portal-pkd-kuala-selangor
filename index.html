@@ -6,7 +6,29 @@
 <meta name="description" content="Portal dokumen dan permohonan pentadbiran Pejabat Kesihatan Daerah Kuala Selangor">
 <meta name="theme-color" content="#075e3b">
 <title>Portal PKD Kuala Selangor</title>
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js">
+/* Modul tempahan bilik: API /api/bilik-tempahan dan binding D1 DB */
+(()=>{
+const $b=id=>document.getElementById(id);let bkRecords=[];let bkAdmin=false;
+const bkEsc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const bkDate=s=>s?new Date(s+"T00:00:00").toLocaleDateString("ms-MY"):"—";
+const bkClass=s=>s==="Lulus"?"bilik-approved":s==="Gagal"?"bilik-rejected":"pending";
+async function bkApi(path,opts={}){const r=await fetch("/api/bilik-tempahan"+path,{...opts,credentials:"same-origin",headers:{"content-type":"application/json",...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||("Ralat "+r.status));return d}
+function bkRender(){const q=$b("bkSearch").value.toLowerCase().trim(),room=$b("bkRoomFilter").value,status=$b("bkStatusFilter").value;const rows=bkRecords.filter(r=>(!room||r.room===room)&&(!status||r.status===status)&&[r.applicant_name,r.room,r.purpose,r.pic,r.approver].join(" ").toLowerCase().includes(q));$b("bkRows").innerHTML=rows.length?rows.map(r=>'<tr><td>'+bkEsc(r.applicant_name)+'</td><td>'+bkEsc(r.room)+'</td><td>'+bkEsc(r.purpose)+'</td><td>'+bkDate(r.booking_date)+'</td><td>'+bkEsc(r.start_time)+'–'+bkEsc(r.end_time)+'</td><td>'+bkEsc(r.attendees)+'</td><td>'+bkEsc(r.pic)+'</td><td>'+bkEsc(r.approver)+'</td><td><span class="bilik-pill '+bkClass(r.status)+'">'+bkEsc(r.status)+'</span></td><td>'+(bkAdmin&&r.status==="Menunggu Kelulusan"?'<button class="bilik-btn bilik-soft" data-decide="'+bkEsc(r.id)+'">Semak</button>':(bkAdmin?'<small>—</small>':'<small>Admin</small>'))+'</td></tr>').join(""):'<tr><td colspan="10">Tiada rekod sepadan.</td></tr>';$b("bkInfo").textContent=rows.length+" permohonan dipaparkan"+(bkAdmin?" · Mod admin":" · Paparan pengguna");}
+async function bkLoad(){try{const d=await bkApi("");bkRecords=Array.isArray(d.records)?d.records:(Array.isArray(d)?d:[]);bkAdmin=!!d.is_admin;$b("bkPending").textContent=d.stats?.pending??bkRecords.filter(r=>r.status==="Menunggu Kelulusan").length;$b("bkAdd").hidden=false;bkRender()}catch(e){$b("bkRows").innerHTML='<tr><td colspan="10">'+bkEsc(e.message)+'</td></tr>';$b("bkInfo").textContent="API belum disambungkan. Konfigurasi Worker dan D1 diperlukan.";}}
+function bkReset(){$b("bkForm").reset();$b("bkMessage").textContent="";$b("bkDate").min=new Date().toISOString().slice(0,10);}
+$b("bkAdd").onclick=()=>$b("bkDialog").showModal();$b("bkClose").onclick=$b("bkCancel").onclick=()=>$b("bkDialog").close();
+$b("bkRoom").onchange=()=>{$b("bkPeople").max=$b("bkRoom").value==="Bilik Seminar"?30:50;$b("bkPeople").value="";};
+$b("bkForm").onsubmit=async e=>{e.preventDefault();const body={applicant_name:$b("bkName").value,room:$b("bkRoom").value,purpose:$b("bkPurpose").value,booking_date:$b("bkDate").value,start_time:$b("bkStart").value,end_time:$b("bkEnd").value,attendees:Number($b("bkPeople").value),pic:$b("bkPic").value,approver:$b("bkApprover").value,notes:$b("bkNotes").value};if(body.end_time<=body.start_time)return $b("bkMessage").textContent="Masa tamat mesti selepas masa mula.";if(body.attendees>(body.room==="Bilik Seminar"?30:50))return $b("bkMessage").textContent="Bilangan peserta melebihi kapasiti bilik.";try{await bkApi("",{method:"POST",body:JSON.stringify(body)});$b("bkDialog").close();alert("Permohonan berjaya dihantar untuk kelulusan admin.");await bkLoad()}catch(err){$b("bkMessage").textContent=err.message}};
+$b("bkRows").addEventListener("click",e=>{const b=e.target.closest("[data-decide]");if(!b)return;const r=bkRecords.find(x=>x.id===b.dataset.decide);if(!r)return;$b("bkDecisionId").value=r.id;$b("bkDecisionTitle").textContent=r.room+" · "+r.applicant_name+" · "+bkDate(r.booking_date);$b("bkDecision").value="Lulus";$b("bkDecisionNote").value="";$b("bkDecisionDialog").showModal()});
+$b("bkDecisionClose").onclick=$b("bkDecisionCancel").onclick=()=>$b("bkDecisionDialog").close();
+$b("bkDecisionForm").onsubmit=async e=>{e.preventDefault();try{await bkApi("/"+encodeURIComponent($b("bkDecisionId").value)+"/decision",{method:"POST",body:JSON.stringify({status:$b("bkDecision").value,decision_note:$b("bkDecisionNote").value})});$b("bkDecisionDialog").close();await bkLoad();alert("Keputusan berjaya disimpan.")}catch(err){alert(err.message)}};
+["bkSearch","bkRoomFilter","bkStatusFilter"].forEach(id=>$b(id).addEventListener(id==="bkSearch"?"input":"change",bkRender));
+$b("bkExcel").onclick=()=>{if(!bkRecords.length)return alert("Tiada rekod untuk dieksport.");if(!window.XLSX)return alert("Pustaka Excel tidak tersedia.");const ws=XLSX.utils.json_to_sheet(bkRecords.map(r=>({"Nama Pemohon":r.applicant_name,"Bilik":r.room,"Kegunaan":r.purpose,"Tarikh":r.booking_date,"Masa Mula":r.start_time,"Masa Tamat":r.end_time,"Peserta":r.attendees,"PIC":r.pic,"Pelulus":r.approver,"Status":r.status,"Catatan":r.notes||""})));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Tempahan Bilik");XLSX.writeFile(wb,"Tempahan_Bilik_PKD.xlsx")};
+bkReset();bkLoad();
+})();
+
+</script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
 <style>
@@ -21,13 +43,43 @@ header{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0
 footer{background:var(--gd);color:#fff;padding:18px 0;margin-top:26px}footer small{opacity:.8}
 @media(max-width:850px){.hero-grid,.contact-grid{grid-template-columns:1fr}.menu{display:block}nav{display:none;position:absolute;top:100%;left:0;right:0;background:#fff;border-bottom:1px solid var(--line);padding:10px 20px;flex-direction:column}nav.open{display:flex}.module-stats{grid-template-columns:repeat(2,1fr)!important}.doc{align-items:flex-start;flex-direction:column}.download{align-self:stretch;text-align:center}}
 @media(max-width:560px){.wrap{padding-left:15px;padding-right:15px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.module-stats{grid-template-columns:repeat(2,1fr)!important}#permohonan .formgrid{grid-template-columns:1fr}#permohonan .full{grid-column:auto}#permohonan .toolbar>*{width:100%}}
+
+/* Modul tempahan bilik */
+#bilik{scroll-margin-top:75px;background:#f0f5f2;padding:34px 0;margin-top:28px}
+#bilik .bilik-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+#bilik .bilik-stat,#bilik .bilik-panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px}
+#bilik .bilik-stat span{display:block;color:var(--muted);font-size:12px}
+#bilik .bilik-stat strong{display:block;font-size:23px;margin-top:4px}
+#bilik .bilik-panel{margin-top:12px}
+#bilik .bilik-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#bilik .bilik-head h3{margin:0;font-size:17px}
+#bilik .bilik-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+#bilik input,#bilik select,#bilik textarea{border:1px solid #d4ded8;border-radius:8px;padding:10px;width:100%;background:#fff;color:var(--ink)}
+#bilik .bilik-toolbar input{flex:1;min-width:180px}
+#bilik .bilik-tablewrap{overflow:auto}
+#bilik table{width:100%;border-collapse:collapse;min-width:1050px}
+#bilik th,#bilik td{text-align:left;padding:9px 7px;border-bottom:1px solid #edf0ed;font-size:11px}
+#bilik th{background:#f8faf8;color:#627168;text-transform:uppercase;font-size:9px}
+#bilik .bilik-pill{display:inline-block;border-radius:30px;padding:4px 8px;font-size:10px;font-weight:700;white-space:nowrap}
+#bilik .pending{background:#fff3d6;color:#936300}#bilik .bilik-approved{background:#ddf5e9;color:#087246}#bilik .bilik-rejected{background:#ffe4e4;color:#b02d2d}
+#bilik .bilik-btn{border:0;border-radius:7px;padding:8px 11px;cursor:pointer;font-weight:650}
+#bilik .bilik-primary{background:var(--g);color:#fff}#bilik .bilik-soft{background:var(--pale);color:var(--g)}
+#bilik .bilik-formgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#bilik .bilik-field{display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:650}
+#bilik .bilik-full{grid-column:1/-1}
+#bilik dialog{width:min(720px,calc(100% - 24px));border:0;border-radius:14px;padding:22px;box-shadow:0 20px 70px #102b4355}
+#bilik dialog::backdrop{background:#102b4388}
+#bilik .bilik-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+#bilik .bilik-note{font-size:11px;color:var(--muted)}
+@media(max-width:560px){#bilik .bilik-stats{grid-template-columns:1fr}#bilik .bilik-formgrid{grid-template-columns:1fr}#bilik .bilik-full{grid-column:auto}#bilik .bilik-toolbar>*{width:100%}}
+
 </style>
 </head>
 <body>
 <header><div class="wrap nav">
 <a class="brand" href="#utama"><span class="mark">PKD</span><span><strong>Pejabat Kesihatan Daerah</strong><small>Kuala Selangor</small></span></a>
 <button class="menu" id="menuBtn" aria-label="Buka menu">☰</button>
-<nav id="nav"><a href="#utama">Utama</a><a href="#kategori">Kategori</a><a href="#dokumen">Dokumen</a><a href="#permohonan">Permohonan Pentadbiran</a><a href="#makluman">Makluman</a><a href="#hubungi">Hubungi</a></nav>
+<nav id="nav"><a href="#utama">Utama</a><a href="#kategori">Kategori</a><a href="#dokumen">Dokumen</a><a href="#permohonan">Permohonan Pentadbiran</a><a href="#bilik">Bilik Mesyuarat & Seminar</a><a href="#makluman">Makluman</a><a href="#hubungi">Hubungi</a></nav>
 </div></header>
 <main>
 <section class="hero" id="utama"><div class="wrap hero-grid">
@@ -52,6 +104,35 @@ footer{background:var(--gd);color:#fff;padding:18px 0;margin-top:26px}footer sma
 </div><div class="formactions"><button type="button" class="btn soft" id="apCancel">Batal</button><button type="submit" class="btn primary">Simpan Rekod</button></div><p id="apMessage" class="sub"></p></form></dialog>
 <dialog id="apHistoryDialog"><div class="dlghead"><div><h3>Sejarah Perubahan</h3><p id="apHistoryName" class="sub"></p></div><button class="close" id="apCloseHistory">×</button></div><div id="apHistoryList"></div></dialog><div id="apToast" role="status"></div>
 </section>
+
+<section class="content" id="bilik"><div class="wrap">
+<div class="module-head"><div class="eyebrow" style="color:var(--g);opacity:1">PENGURUSAN FASILITI</div><h2>Bilik Mesyuarat & Bilik Seminar</h2><p>Permohonan penggunaan bilik, semakan jadual dan kelulusan oleh pentadbir.</p></div>
+<div class="bilik-stats">
+<div class="bilik-stat"><span>Bilik Mesyuarat</span><strong>50 orang</strong><small class="muted">Kapasiti maksimum</small></div>
+<div class="bilik-stat"><span>Bilik Seminar</span><strong>30 orang</strong><small class="muted">Kapasiti maksimum</small></div>
+<div class="bilik-stat"><span>Permohonan menunggu</span><strong id="bkPending">—</strong><small class="muted">Menunggu keputusan admin</small></div>
+</div>
+<div class="bilik-panel"><div class="bilik-head"><div><h3>Permohonan penggunaan bilik</h3><p class="sub">Kelulusan hanya boleh dibuat oleh admin yang telah disahkan melalui Cloudflare Access.</p></div><button class="bilik-btn bilik-primary" id="bkAdd">＋ Mohon Tempahan</button></div>
+<div class="bilik-toolbar"><input id="bkSearch" placeholder="Cari nama, bilik, PIC atau kegunaan"><select id="bkRoomFilter"><option value="">Semua bilik</option><option>Bilik Mesyuarat</option><option>Bilik Seminar</option></select><select id="bkStatusFilter"><option value="">Semua status</option><option>Menunggu Kelulusan</option><option>Lulus</option><option>Gagal</option></select><button class="bilik-btn bilik-soft" id="bkExcel">Eksport Excel</button></div>
+<div class="bilik-tablewrap"><table><thead><tr><th>Nama pemohon</th><th>Bilik</th><th>Kegunaan</th><th>Tarikh</th><th>Masa</th><th>Peserta</th><th>PIC</th><th>Pelulus</th><th>Status</th><th>Tindakan Admin</th></tr></thead><tbody id="bkRows"><tr><td colspan="10">Memuatkan rekod…</td></tr></tbody></table></div><p class="bilik-note" id="bkInfo">Rekod dipaparkan selepas sambungan API dan D1 tersedia.</p>
+</div></div>
+<dialog id="bkDialog"><form id="bkForm"><div class="dlghead"><div><h3>Permohonan Tempahan Bilik</h3><p class="sub">Sila lengkapkan semua maklumat yang diperlukan.</p></div><button type="button" class="close" id="bkClose">×</button></div>
+<div class="bilik-formgrid">
+<label class="bilik-field">Nama pemohon *<input id="bkName" required maxlength="180"></label>
+<label class="bilik-field">Bilik *<select id="bkRoom" required><option value="">Pilih bilik</option><option value="Bilik Mesyuarat">Bilik Mesyuarat (maksimum 50 orang)</option><option value="Bilik Seminar">Bilik Seminar (maksimum 30 orang)</option></select></label>
+<label class="bilik-field bilik-full">Kegunaan / tujuan *<textarea id="bkPurpose" required rows="2" maxlength="1000" placeholder="Nyatakan tujuan mesyuarat, seminar atau program"></textarea></label>
+<label class="bilik-field">Tarikh penggunaan *<input id="bkDate" type="date" required></label>
+<label class="bilik-field">Bilangan peserta *<input id="bkPeople" type="number" min="1" max="50" required></label>
+<label class="bilik-field">Masa mula *<input id="bkStart" type="time" required></label>
+<label class="bilik-field">Masa tamat *<input id="bkEnd" type="time" required></label>
+<label class="bilik-field">PIC *<input id="bkPic" required maxlength="180" placeholder="Nama pegawai bertanggungjawab"></label>
+<label class="bilik-field">Pelulus *<input id="bkApprover" required maxlength="180" placeholder="Nama pegawai pelulus"></label>
+<label class="bilik-field bilik-full">Catatan tambahan<textarea id="bkNotes" rows="2" maxlength="1000"></textarea></label>
+</div><p class="bilik-note">Permohonan tertakluk kepada semakan jadual dan kelulusan admin. Kapasiti bilik tidak boleh dilebihi.</p>
+<div class="bilik-actions"><button type="button" class="bilik-btn bilik-soft" id="bkCancel">Batal</button><button type="submit" class="bilik-btn bilik-primary">Hantar Permohonan</button></div><p id="bkMessage" class="sub"></p></form></dialog>
+<dialog id="bkDecisionDialog"><form id="bkDecisionForm"><div class="dlghead"><div><h3>Keputusan Admin</h3><p class="sub" id="bkDecisionTitle"></p></div><button type="button" class="close" id="bkDecisionClose">×</button></div><input type="hidden" id="bkDecisionId"><label class="bilik-field">Keputusan *<select id="bkDecision" required><option value="Lulus">Lulus</option><option value="Gagal">Gagal</option></select></label><label class="bilik-field" style="margin-top:12px">Catatan keputusan<textarea id="bkDecisionNote" rows="3" maxlength="1000"></textarea></label><div class="bilik-actions"><button type="button" class="bilik-btn bilik-soft" id="bkDecisionCancel">Batal</button><button type="submit" class="bilik-btn bilik-primary">Simpan Keputusan</button></div></form></dialog>
+</section>
+
 <section class="content" id="makluman"><div class="wrap"><div class="notice"><h3>Makluman penting</h3><p>Pastikan dokumen yang diterbitkan ialah borang rasmi yang diluluskan. Akses pengurusan permohonan tertakluk kepada konfigurasi keselamatan pentadbir.</p></div></div></section>
 <section class="content" id="hubungi"><div class="wrap contact-grid"><div><div class="eyebrow" style="color:var(--g);opacity:1">HUBUNGI KAMI</div><h2>Pejabat Kesihatan Daerah Kuala Selangor</h2><p class="muted">Untuk pertanyaan berkaitan dokumen atau akses portal, sila hubungi unit yang bertanggungjawab.</p></div><div class="contact-card"><div class="contact-row"><small>Telefon</small><strong>03-3289 3454 / 03-3289 3455</strong></div><div class="contact-row"><small>Emel</small><strong>pkdkualaselangor@moh.gov.my</strong></div><div class="contact-row"><small>Waktu urusan</small><strong>Isnin – Jumaat</strong></div></div></div></section>
 </main>
