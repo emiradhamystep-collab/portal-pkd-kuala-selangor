@@ -7,27 +7,6 @@
 <meta name="theme-color" content="#075e3b">
 <title>Portal PKD Kuala Selangor</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js">
-/* Modul tempahan bilik: API /api/bilik-tempahan dan binding D1 DB */
-(()=>{
-const $b=id=>document.getElementById(id);let bkRecords=[];let bkAdmin=false;
-const bkEsc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const bkDate=s=>s?new Date(s+"T00:00:00").toLocaleDateString("ms-MY"):"—";
-const bkClass=s=>s==="Lulus"?"bilik-approved":s==="Gagal"?"bilik-rejected":"pending";
-async function bkApi(path,opts={}){const r=await fetch("/api/bilik-tempahan"+path,{...opts,credentials:"same-origin",headers:{"content-type":"application/json",...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||("Ralat "+r.status));return d}
-function bkRender(){const q=$b("bkSearch").value.toLowerCase().trim(),room=$b("bkRoomFilter").value,status=$b("bkStatusFilter").value;const rows=bkRecords.filter(r=>(!room||r.room===room)&&(!status||r.status===status)&&[r.applicant_name,r.room,r.purpose,r.pic,r.approver].join(" ").toLowerCase().includes(q));$b("bkRows").innerHTML=rows.length?rows.map(r=>'<tr><td>'+bkEsc(r.applicant_name)+'</td><td>'+bkEsc(r.room)+'</td><td>'+bkEsc(r.purpose)+'</td><td>'+bkDate(r.booking_date)+'</td><td>'+bkEsc(r.start_time)+'–'+bkEsc(r.end_time)+'</td><td>'+bkEsc(r.attendees)+'</td><td>'+bkEsc(r.pic)+'</td><td>'+bkEsc(r.approver)+'</td><td><span class="bilik-pill '+bkClass(r.status)+'">'+bkEsc(r.status)+'</span></td><td>'+(bkAdmin&&r.status==="Menunggu Kelulusan"?'<button class="bilik-btn bilik-soft" data-decide="'+bkEsc(r.id)+'">Semak</button>':(bkAdmin?'<small>—</small>':'<small>Admin</small>'))+'</td></tr>').join(""):'<tr><td colspan="10">Tiada rekod sepadan.</td></tr>';$b("bkInfo").textContent=rows.length+" permohonan dipaparkan"+(bkAdmin?" · Mod admin":" · Paparan pengguna");}
-async function bkLoad(){try{const d=await bkApi("");bkRecords=Array.isArray(d.records)?d.records:(Array.isArray(d)?d:[]);bkAdmin=!!d.is_admin;$b("bkPending").textContent=d.stats?.pending??bkRecords.filter(r=>r.status==="Menunggu Kelulusan").length;$b("bkAdd").hidden=false;bkRender()}catch(e){$b("bkRows").innerHTML='<tr><td colspan="10">'+bkEsc(e.message)+'</td></tr>';$b("bkInfo").textContent="API belum disambungkan. Konfigurasi Worker dan D1 diperlukan.";}}
-function bkReset(){$b("bkForm").reset();$b("bkMessage").textContent="";$b("bkDate").min=new Date().toISOString().slice(0,10);}
-$b("bkAdd").onclick=()=>$b("bkDialog").showModal();$b("bkClose").onclick=$b("bkCancel").onclick=()=>$b("bkDialog").close();
-$b("bkRoom").onchange=()=>{$b("bkPeople").max=$b("bkRoom").value==="Bilik Seminar"?30:50;$b("bkPeople").value="";};
-$b("bkForm").onsubmit=async e=>{e.preventDefault();const body={applicant_name:$b("bkName").value,room:$b("bkRoom").value,purpose:$b("bkPurpose").value,booking_date:$b("bkDate").value,start_time:$b("bkStart").value,end_time:$b("bkEnd").value,attendees:Number($b("bkPeople").value),pic:$b("bkPic").value,approver:$b("bkApprover").value,notes:$b("bkNotes").value};if(body.end_time<=body.start_time)return $b("bkMessage").textContent="Masa tamat mesti selepas masa mula.";if(body.attendees>(body.room==="Bilik Seminar"?30:50))return $b("bkMessage").textContent="Bilangan peserta melebihi kapasiti bilik.";try{await bkApi("",{method:"POST",body:JSON.stringify(body)});$b("bkDialog").close();alert("Permohonan berjaya dihantar untuk kelulusan admin.");await bkLoad()}catch(err){$b("bkMessage").textContent=err.message}};
-$b("bkRows").addEventListener("click",e=>{const b=e.target.closest("[data-decide]");if(!b)return;const r=bkRecords.find(x=>x.id===b.dataset.decide);if(!r)return;$b("bkDecisionId").value=r.id;$b("bkDecisionTitle").textContent=r.room+" · "+r.applicant_name+" · "+bkDate(r.booking_date);$b("bkDecision").value="Lulus";$b("bkDecisionNote").value="";$b("bkDecisionDialog").showModal()});
-$b("bkDecisionClose").onclick=$b("bkDecisionCancel").onclick=()=>$b("bkDecisionDialog").close();
-$b("bkDecisionForm").onsubmit=async e=>{e.preventDefault();try{await bkApi("/"+encodeURIComponent($b("bkDecisionId").value)+"/decision",{method:"POST",body:JSON.stringify({status:$b("bkDecision").value,decision_note:$b("bkDecisionNote").value})});$b("bkDecisionDialog").close();await bkLoad();alert("Keputusan berjaya disimpan.")}catch(err){alert(err.message)}};
-["bkSearch","bkRoomFilter","bkStatusFilter"].forEach(id=>$b(id).addEventListener(id==="bkSearch"?"input":"change",bkRender));
-$b("bkExcel").onclick=()=>{if(!bkRecords.length)return alert("Tiada rekod untuk dieksport.");if(!window.XLSX)return alert("Pustaka Excel tidak tersedia.");const ws=XLSX.utils.json_to_sheet(bkRecords.map(r=>({"Nama Pemohon":r.applicant_name,"Bilik":r.room,"Kegunaan":r.purpose,"Tarikh":r.booking_date,"Masa Mula":r.start_time,"Masa Tamat":r.end_time,"Peserta":r.attendees,"PIC":r.pic,"Pelulus":r.approver,"Status":r.status,"Catatan":r.notes||""})));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Tempahan Bilik");XLSX.writeFile(wb,"Tempahan_Bilik_PKD.xlsx")};
-bkReset();bkLoad();
-})();
-
 </script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js"></script>
@@ -184,6 +163,28 @@ el("Excel").onclick=()=>{if(!records.length)return toast("Tiada rekod untuk diek
 el("Pdf").onclick=()=>{if(!records.length)return toast("Tiada rekod untuk dieksport.");if(!window.jspdf)return toast("Pustaka PDF tidak dapat dimuatkan.");const d=new jspdf.jsPDF({orientation:"landscape"});d.setFontSize(15);d.text("Laporan Permohonan Pentadbiran",14,15);d.autoTable({startY:23,head:[["No. Rujukan","Nama Pemohon","Jenis","Tarikh Permohonan","Tarikh Kemas Kini","Tarikh Keputusan","Status"]],body:records.map(r=>[r.reference_no,r.applicant_name,r.application_type,fmt(r.received_date),fmt(r.updated_date),fmt(r.decision_date),r.status]),styles:{fontSize:8}});d.save("Laporan_Permohonan_Pentadbiran.pdf")};
 load();
 })();
+<script>
+/* Modul tempahan bilik: API /api/bilik-tempahan dan binding D1 DB */
+(()=>{
+const $b=id=>document.getElementById(id);let bkRecords=[];let bkAdmin=false;
+const bkEsc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const bkDate=s=>s?new Date(s+"T00:00:00").toLocaleDateString("ms-MY"):"—";
+const bkClass=s=>s==="Lulus"?"bilik-approved":s==="Gagal"?"bilik-rejected":"pending";
+async function bkApi(path,opts={}){const r=await fetch("/api/bilik-tempahan"+path,{...opts,credentials:"same-origin",headers:{"content-type":"application/json",...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.error||("Ralat "+r.status));return d}
+function bkRender(){const q=$b("bkSearch").value.toLowerCase().trim(),room=$b("bkRoomFilter").value,status=$b("bkStatusFilter").value;const rows=bkRecords.filter(r=>(!room||r.room===room)&&(!status||r.status===status)&&[r.applicant_name,r.room,r.purpose,r.pic,r.approver].join(" ").toLowerCase().includes(q));$b("bkRows").innerHTML=rows.length?rows.map(r=>'<tr><td>'+bkEsc(r.applicant_name)+'</td><td>'+bkEsc(r.room)+'</td><td>'+bkEsc(r.purpose)+'</td><td>'+bkDate(r.booking_date)+'</td><td>'+bkEsc(r.start_time)+'–'+bkEsc(r.end_time)+'</td><td>'+bkEsc(r.attendees)+'</td><td>'+bkEsc(r.pic)+'</td><td>'+bkEsc(r.approver)+'</td><td><span class="bilik-pill '+bkClass(r.status)+'">'+bkEsc(r.status)+'</span></td><td>'+(bkAdmin&&r.status==="Menunggu Kelulusan"?'<button class="bilik-btn bilik-soft" data-decide="'+bkEsc(r.id)+'">Semak</button>':(bkAdmin?'<small>—</small>':'<small>Admin</small>'))+'</td></tr>').join(""):'<tr><td colspan="10">Tiada rekod sepadan.</td></tr>';$b("bkInfo").textContent=rows.length+" permohonan dipaparkan"+(bkAdmin?" · Mod admin":" · Paparan pengguna");}
+async function bkLoad(){try{const d=await bkApi("");bkRecords=Array.isArray(d.records)?d.records:(Array.isArray(d)?d:[]);bkAdmin=!!d.is_admin;$b("bkPending").textContent=d.stats?.pending??bkRecords.filter(r=>r.status==="Menunggu Kelulusan").length;bkRender()}catch(e){$b("bkRows").innerHTML='<tr><td colspan="10">'+bkEsc(e.message)+'</td></tr>';$b("bkInfo").textContent="API belum disambungkan. Worker dan D1 diperlukan.";}}
+function bkReset(){$b("bkForm").reset();$b("bkMessage").textContent="";$b("bkDate").min=new Date().toISOString().slice(0,10);}
+$b("bkAdd").onclick=()=>{$b("bkDialog").showModal();bkReset()};$b("bkClose").onclick=$b("bkCancel").onclick=()=>$b("bkDialog").close();
+$b("bkRoom").onchange=()=>{$b("bkPeople").max=$b("bkRoom").value==="Bilik Seminar"?30:50;$b("bkPeople").value="";};
+$b("bkForm").onsubmit=async e=>{e.preventDefault();const body={applicant_name:$b("bkName").value,room:$b("bkRoom").value,purpose:$b("bkPurpose").value,booking_date:$b("bkDate").value,start_time:$b("bkStart").value,end_time:$b("bkEnd").value,attendees:Number($b("bkPeople").value),pic:$b("bkPic").value,approver:$b("bkApprover").value,notes:$b("bkNotes").value};if(body.end_time<=body.start_time)return $b("bkMessage").textContent="Masa tamat mesti selepas masa mula.";if(body.attendees>(body.room==="Bilik Seminar"?30:50))return $b("bkMessage").textContent="Bilangan peserta melebihi kapasiti bilik.";try{await bkApi("",{method:"POST",body:JSON.stringify(body)});$b("bkDialog").close();alert("Permohonan berjaya dihantar untuk kelulusan admin.");await bkLoad()}catch(err){$b("bkMessage").textContent=err.message}};
+$b("bkRows").addEventListener("click",e=>{const b=e.target.closest("[data-decide]");if(!b)return;const r=bkRecords.find(x=>x.id===b.dataset.decide);if(!r)return;$b("bkDecisionId").value=r.id;$b("bkDecisionTitle").textContent=r.room+" · "+r.applicant_name+" · "+bkDate(r.booking_date);$b("bkDecision").value="Lulus";$b("bkDecisionNote").value="";$b("bkDecisionDialog").showModal()});
+$b("bkDecisionClose").onclick=$b("bkDecisionCancel").onclick=()=>$b("bkDecisionDialog").close();
+$b("bkDecisionForm").onsubmit=async e=>{e.preventDefault();try{await bkApi("/"+encodeURIComponent($b("bkDecisionId").value)+"/decision",{method:"POST",body:JSON.stringify({status:$b("bkDecision").value,decision_note:$b("bkDecisionNote").value})});$b("bkDecisionDialog").close();await bkLoad();alert("Keputusan berjaya disimpan.")}catch(err){alert(err.message)}};
+["bkSearch","bkRoomFilter","bkStatusFilter"].forEach(id=>$b(id).addEventListener(id==="bkSearch"?"input":"change",bkRender));
+$b("bkExcel").onclick=()=>{if(!bkRecords.length)return alert("Tiada rekod untuk dieksport.");if(!window.XLSX)return alert("Pustaka Excel tidak tersedia.");const ws=XLSX.utils.json_to_sheet(bkRecords.map(r=>({"Nama Pemohon":r.applicant_name,"Bilik":r.room,"Kegunaan":r.purpose,"Tarikh":r.booking_date,"Masa Mula":r.start_time,"Masa Tamat":r.end_time,"Peserta":r.attendees,"PIC":r.pic,"Pelulus":r.approver,"Status":r.status,"Catatan":r.notes||""})));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Tempahan Bilik");XLSX.writeFile(wb,"Tempahan_Bilik_PKD.xlsx")};
+bkReset();bkLoad();
+})();
+</script>
 </script>
 </body>
 </html>
